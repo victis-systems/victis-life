@@ -15,7 +15,9 @@ These features contact outside services today. Do not add to this list without t
 
 - Barcode scanning sends the barcode number to Open Food Facts (`world.openfoodfacts.org`).
 - Exercise search sends the exercise name to wger (`wger.de`).
-- Spreadsheet and zip features download their libraries from `cdnjs.cloudflare.com` when used.
+- Nothing else. Backup, restore and the Excel export use tools that ship with the app (`jszip.min.js`, JSZip 3.10.1; `xlsx.full.min.js`, SheetJS 0.18.5) and work offline.
+
+Barcode lookup shows a one-time notice that it uses data. The app is built for phones that are offline most of the time, so every other feature must work with no connection.
 
 ## Removed code
 
