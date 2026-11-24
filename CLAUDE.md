@@ -17,6 +17,6 @@ These features contact outside services today. Do not add to this list without t
 - Exercise search sends the exercise name to wger (`wger.de`).
 - Spreadsheet and zip features download their libraries from `cdnjs.cloudflare.com` when used.
 
-## Leftover code
+## Removed code
 
-`index.html` still contains Firebase sign-in, sync, and coach code from an earlier version. Firebase is not loaded, so this code does not run. Do not reconnect it.
+Firebase sign-in, cloud sync, cloud account delete, Remote Config, the coach's Firebase server call, and the mailing-list signup were removed from `index.html`. Do not add them back. Some coach labels and settings remain, but nothing calls a coach server.
