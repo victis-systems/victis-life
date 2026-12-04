@@ -8884,6 +8884,15 @@ function victisSaveFailed(key) {
     }, 9000);
   } catch (e) {}
 }
+// A saved value of the wrong shape (a damaged backup, an older or newer version)
+// must not stop the app opening: a list stays a list and a record stays a record.
+// Returns undefined when the saved value can't be used, so the default is kept.
+function victisStoredFits(initial, v) {
+  if (Array.isArray(initial)) return Array.isArray(v) ? v.filter((x) => x != null) : undefined;
+  if (initial && typeof initial === "object")
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  return v;
+}
 function useStorage(key, initial) {
   const [val, setVal] = useState(initial);
   const keyRef = React.useRef(key);
@@ -8892,7 +8901,10 @@ function useStorage(key, initial) {
     (async () => {
       try {
         const r = await window.storage.get(key);
-        if (r) setVal(JSON.parse(r.value));
+        if (r) {
+          const v = victisStoredFits(initial, JSON.parse(r.value));
+          if (v !== undefined) setVal(v);
+        }
       } catch {}
     })();
   }, [key]);
@@ -15461,7 +15473,7 @@ function ProfileSetup({
     let calculatedAge = manualAge || age || 35;
     if (birthdate) {
       const today = new Date();
-      const birthDate = new Date(birthdate);
+      const birthDate = new Date(birthdate + "T00:00:00");
       let calcAge = today.getFullYear() - birthDate.getFullYear();
       const monthDiff = today.getMonth() - birthDate.getMonth();
       if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
@@ -15956,7 +15968,7 @@ function ProfileSetup({
                   "Age will auto-calculate: ",
                   (() => {
                     const today = new Date();
-                    const bd = new Date(birthdate);
+                    const bd = new Date(birthdate + "T00:00:00");
                     let calcAge = today.getFullYear() - bd.getFullYear();
                     const m = today.getMonth() - bd.getMonth();
                     if (m < 0 || (m === 0 && today.getDate() < bd.getDate())) calcAge--;
@@ -18701,19 +18713,54 @@ function ProfileSetup({
       ),
   );
 }
+// Spreadsheet apps run a cell that starts with = + - or @ as a formula, so a
+// note such as "=HYPERLINK(...)" in an export could run when the file is opened.
+// Such cells get a leading apostrophe; victisParseCSV takes it off again.
+function victisCsvCell(cell) {
+  let s = String(cell ?? "");
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+// Reads CSV the way makeCSV writes it: a quoted cell may hold commas, doubled
+// quotes and line breaks. Returns rows of trimmed cells and skips blank lines.
+function victisParseCSV(text) {
+  const s = String(text || "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let cur = "";
+  let inQ = false;
+  const endCell = () => {
+    let c = cur.trim();
+    if (/^'[=+\-@\t\r]/.test(c)) c = c.slice(1);
+    row.push(c);
+    cur = "";
+  };
+  const endRow = () => {
+    endCell();
+    if (row.some((c) => c !== "")) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else inQ = false;
+      } else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ",") endCell();
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && s[i + 1] === "\n") i++;
+      endRow();
+    } else cur += ch;
+  }
+  if (cur !== "" || row.length) endRow();
+  return rows;
+}
 function makeCSV(rows) {
-  return rows
-    .map((r) =>
-      r
-        .map((cell) => {
-          const s = String(cell ?? "");
-          return s.includes(",") || s.includes('"') || s.includes(String.fromCharCode(10))
-            ? '"' + s.replace(/"/g, '""') + '"'
-            : s;
-        })
-        .join(","),
-    )
-    .join(String.fromCharCode(10));
+  return rows.map((r) => r.map(victisCsvCell).join(",")).join(String.fromCharCode(10));
 }
 async function downloadZip(files, filename) {
   if (!window.JSZip) {
@@ -18736,18 +18783,7 @@ async function downloadZip(files, filename) {
   URL.revokeObjectURL(url);
 }
 function downloadCSV(filename, rows) {
-  const csv = rows
-    .map((r) =>
-      r
-        .map((cell) => {
-          const s = String(cell ?? "");
-          return s.includes(",") || s.includes('"') || s.includes("\n")
-            ? '"' + s.replace(/"/g, '""') + '"'
-            : s;
-        })
-        .join(","),
-    )
-    .join(String.fromCharCode(10));
+  const csv = makeCSV(rows);
   const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -19300,7 +19336,7 @@ function ExportModal({
           rows.push([
             e.date,
             e.meal || "",
-            e.label || "",
+            e.desc || e.label || "",
             e.calories || "",
             e.protein || "",
             e.carbs || "",
@@ -19643,30 +19679,12 @@ function ExportModal({
                     const results = [];
                     let budgetRestored = 0;
                     const parseCSV = (text) => {
-                      const lines = text.split(String.fromCharCode(10)).filter((l) => l.trim());
-                      const parseL = (line) => {
-                        const result = [];
-                        let cur = "";
-                        let inQ = false;
-                        for (let i = 0; i < line.length; i++) {
-                          const ch = line[i];
-                          if (ch === '"') {
-                            inQ = !inQ;
-                          } else if (ch === "," && !inQ) {
-                            result.push(cur.trim());
-                            cur = "";
-                          } else {
-                            cur += ch;
-                          }
-                        }
-                        result.push(cur.trim());
-                        return result;
-                      };
-                      const headers = parseL(lines[0]);
+                      const all = victisParseCSV(text);
+                      const headers = all[0] || [];
                       return {
                         headers,
                         h: headers.map((x) => x.toLowerCase().trim()),
-                        rows: lines.slice(1).map(parseL),
+                        rows: all.slice(1),
                       };
                     };
                     for (const [filename, zipEntry] of Object.entries(zip.files)) {
@@ -19830,7 +19848,7 @@ function ExportModal({
                                 id: stamp + n,
                                 date: r[di].trim(),
                                 meal: txt(r, pre("meal")),
-                                label: txt(r, pre("label")),
+                                desc: txt(r, pre("label")),
                                 calories: num(r, pre("calories")),
                                 protein: num(r, pre("protein")),
                                 carbs: num(r, pre("carbs")),
@@ -19841,6 +19859,7 @@ function ExportModal({
                                 serving: txt(r, col("serving")),
                                 portionAmount: num(r, col("portionamount")),
                                 portionUnit: txt(r, col("portionunit")),
+                                ...(num(r, pre("calories")) !== "" ? { nutri: 1 } : {}),
                               }));
                             if (setNutritionLog)
                               setNutritionLog((prev) => byNewDate(prev, entries));
@@ -20017,7 +20036,7 @@ function ExportModal({
                   const reader = new FileReader();
                   reader.onload = (ev) => {
                     const text = ev.target.result;
-                    const lines = text.split(String.fromCharCode(10)).filter((l) => l.trim());
+                    const lines = victisParseCSV(text);
                     if (!lines.length) {
                       setImportStatus({ ok: false, msg: "Empty file" });
                       return;
@@ -20040,9 +20059,9 @@ function ExportModal({
                       result.push(current.trim());
                       return result;
                     };
-                    const headers = parseCSVLine(lines[0]);
+                    const headers = lines[0];
                     const h = headers.map((x) => x.toLowerCase().trim());
-                    const rows = lines.slice(1).map((l) => parseCSVLine(l));
+                    const rows = lines.slice(1);
                     let fileType = null;
                     if (h.includes("weight (lbs)") && h.length <= 4) fileType = "weights";
                     else if (h.includes("hips") || h.includes("waist")) fileType = "measurements";
@@ -20502,7 +20521,7 @@ function ExportModal({
                       ...nutritionLog.map((e) => [
                         e.date,
                         e.meal || "",
-                        e.label || "",
+                        e.desc || e.label || "",
                         e.calories || "",
                         e.protein || "",
                         e.carbs || "",
@@ -24283,6 +24302,19 @@ function victisMonthKey(d) {
   d = d || new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 }
+// "2026-12-01" is a day on the phone's calendar. new Date("2026-12-01") reads it
+// as midnight in London, which is still November 30 in the US.
+function victisLocalDate(str) {
+  const [y, m, d] = String(str || "")
+    .split("-")
+    .map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : new Date(str);
+}
+// A bill due on the 31st is due on the last day of a shorter month.
+function victisDueDate(d, dueDay) {
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth(), Math.min(dueDay, last));
+}
 function getFinanceLast12Months() {
   const months = [];
   for (let i = 11; i >= 0; i--) {
@@ -25899,16 +25931,16 @@ function FinanceBillsTab({
                   const daysEarly =
                     paidDate && dueDay
                       ? (() => {
-                          const pd = new Date(paidDate);
-                          const due = new Date(pd.getFullYear(), pd.getMonth(), dueDay);
+                          const pd = victisLocalDate(paidDate);
+                          const due = victisDueDate(pd, dueDay);
                           return Math.round((due - pd) / (1000 * 60 * 60 * 24));
                         })()
                       : null;
                   const earlyStreak = months.filter((m) => {
                     const d = financeLog[bill.id + "_" + m + "_date"];
                     if (!d || !dueDay) return false;
-                    const pd = new Date(d);
-                    const due = new Date(pd.getFullYear(), pd.getMonth(), dueDay);
+                    const pd = victisLocalDate(d);
+                    const due = victisDueDate(pd, dueDay);
                     return pd < due;
                   }).length;
                   return React.createElement(
@@ -26006,8 +26038,8 @@ function FinanceBillsTab({
                             const mEarly =
                               mDate && dueDay
                                 ? (() => {
-                                    const pd = new Date(mDate);
-                                    const due = new Date(pd.getFullYear(), pd.getMonth(), dueDay);
+                                    const pd = victisLocalDate(mDate);
+                                    const due = victisDueDate(pd, dueDay);
                                     return pd < due;
                                   })()
                                 : false;
