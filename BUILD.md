@@ -1,0 +1,98 @@
+# Building Victis Life for Android
+
+The Android app lives in `android-app/`. It wraps the web app (`index.html` in the repo root) with [Capacitor](https://capacitorjs.com) 8. The web app itself is not changed: each build copies it into the Android project.
+
+| | |
+| --- | --- |
+| App ID (package name) | `systems.victis.life` (permanent once the app is on Play) |
+| Target and compile SDK | Android 16 (API 36) |
+| Minimum Android version | 7.0 (API 24) |
+| Permissions | Microphone only (for voice entry), no internet |
+
+## What you need
+
+- Node.js 22 or newer
+- JDK 21
+- Android Studio, or the Android SDK command-line tools with API 36 installed
+
+## Build a debug APK
+
+```
+cd android-app
+npm ci
+npm run sync
+cd android
+./gradlew assembleDebug
+```
+
+On Windows, type `gradlew.bat` instead of `./gradlew` (here and below).
+
+The APK is at `android-app/android/app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb install -r app-debug.apk`, or open `android-app/android` in Android Studio and press Run.
+
+Run `npm run sync` again whenever `index.html` changes, so the app gets the new version.
+
+GitHub also checks every pull request (the "Android debug build" check). It builds a debug APK and an unsigned release bundle, checks the app asks for no permissions beyond the microphone (listed in `android-app/allowed-permissions.txt`) and never internet, then opens the APK on an emulator to check the page loads and that Back sends the app to the background. The APK, a screenshot and the log are attached to that run under Artifacts.
+
+## F-Droid listing
+
+F-Droid reads the app's listing from `fastlane/metadata/android/en-US/`: `title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/<versionCode>.txt`, and `images/` (the 512x512 icon, the 1024x500 feature graphic and `phoneScreenshots/`). The text matches the Google Play listing. Screenshots and the 1024x500 feature graphic are still to be added. Each new release needs a `changelogs/<versionCode>.txt` and a git tag such as `v1.0.1`, because F-Droid builds from the tag. Nothing in `fastlane/` ships in the app.
+
+F-Droid builds only from readable source. The app's own code is the `<script type="text/x-victis-app">` block in `index.html`, kept as readable JavaScript: edit it there, and don't squeeze it back onto one line.
+
+The web version serves `jszip.min.js` and `xlsx.full.min.js` from the repo root. The app takes the same files from npm instead (`android-app/package.json`, copied in by `scripts/copy-web.mjs`), so F-Droid can delete the repo copies before it builds. When you update one, change both to the same version.
+
+## Build a signed release for Google Play
+
+Signing is yours to do. Never commit the keystore or its passwords: `*.jks`, `*.keystore` and `keystore.properties` are already ignored by git.
+
+1. Make an upload key once, and keep it somewhere safe outside the repo:
+   ```
+   keytool -genkeypair -v -keystore ~/victis-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+   ```
+   On Windows, use `-keystore %USERPROFILE%\victis-upload.jks` instead. The same upload key can sign all three Life apps.
+   Google Play App Signing holds the real app signing key. This upload key only proves the upload came from you, and Google can reset it if it's lost.
+2. Build the bundle, either way:
+   - **Android Studio:** open `android-app/android`, then **Build > Generate Signed App Bundle or APK > Android App Bundle**, pick your keystore, and choose **release**.
+   - **Command line:** create `android-app/android/keystore.properties` (git ignores it) with these four lines, then run `npm run sync` in `android-app` and `./gradlew bundleRelease` in `android-app/android`:
+     ```
+     storeFile=/full/path/to/victis-upload.jks
+     storePassword=...
+     keyAlias=upload
+     keyPassword=...
+     ```
+     On Windows, write `storeFile` with forward slashes, for example `C:/Users/you/victis-upload.jks`, and run `gradlew.bat bundleRelease`.
+3. Upload the `.aab` file to the Play Console. Android Studio puts it in `android-app/android/app/release/`; the command line puts it in `android-app/android/app/build/outputs/bundle/release/`.
+
+Before each new upload, raise `versionCode` (by 1) and `versionName` in `android-app/android/app/build.gradle`. Play rejects a bundle whose `versionCode` it has already seen.
+
+## How the Android app differs from the website
+
+- **No internet at all.** The page's own `jszip.min.js` (backups) and `xlsx.full.min.js` (the Excel export) sit next to `index.html` and are copied into the app with it, so nothing is downloaded. If `index.html` ever loads a library from cdnjs, `npm run sync` stops and says so.
+- **Saving files.** Backups and exports open Android's "Save to" screen, so people choose where the file goes. Importing a backup uses Android's file picker.
+- **Links** (videos, the donation page) open in the phone's browser.
+- **Data** is kept in the app's private storage on the phone. Google cloud backup is turned off for the app, so nothing leaves the phone. A direct phone-to-phone transfer when setting up a new phone still carries it over. Data from the website does not move into the app on its own: use the app's backup export and import.
+- **Back button.** It goes back if there is somewhere to go back to, and otherwise sends the app to the background. The page can handle it first by listening for the `victisandroidback` event and calling `preventDefault()`.
+- **Unsaved typing.** Android may close the app while it is in the background. Whatever the person had typed and not saved yet is kept on the phone when the app goes to the background and put back into the same box when the app opens again (password and PIN boxes excepted; a draft is dropped after six hours).
+- **TalkBack.** Buttons that show only a symbol (the gear, the bin, a cross, a plus, the microphone) get a spoken name such as "Settings", "Delete", "Close", "Add" or "Voice entry". Proper labels in `index.html` would be better; this covers the gap.
+- **The mic button uses the phone's own on-device speech recognition.** Android's WebView has no speech recognition, so `SpeechPlugin.java` does it natively and `victis-android.js` points the page's mic code at it. Android asks for the microphone the first time the button is tapped. It only uses on-device recognition (Android 12 and newer), so audio never leaves the phone. On a phone without it, the button says voice entry isn't available and records nothing. On the web version, the mic button only shows when the browser offers on-device recognition at all. The check that the English pack is on the phone runs when the button is tapped, not when the page loads (calling it at load crashed Chromium in the browser tests). Without the pack, the tap says to type instead and records nothing, because Chrome's normal speech recognition sends the audio to Google.
+- The website's service worker (`sw.js`) is not used in the app.
+
+## For the Play Console
+
+- **Data safety:** the app collects no data and shares none. Nothing leaves the phone, and the app has no internet permission. Voice entry is turned into text on the phone and the audio isn't kept.
+- **Permissions:** microphone (`RECORD_AUDIO`), only for the mic button. Play may ask why: "Voice entry, processed on the device." (The other entry an APK tool lists, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, is AndroidX's internal check that only this app can hold; it gives no access to anything.)
+- **Ads:** none.
+- **Target API:** 36, which meets Play's current requirement.
+
+## Don't change these later
+
+- The app ID.
+- `server.hostname` (`localhost`) and `server.androidScheme` (`https`) in `android-app/capacitor.config.json`. The app's saved data belongs to that address, so changing either one makes existing data look gone.
+
+## Files
+
+- `android-app/capacitor.config.json`: app ID, name and Capacitor settings.
+- `android-app/scripts/copy-web.mjs`: copies the web app into `android-app/www/` and adds `web-extra/victis-android.js`.
+- `android-app/web-extra/victis-android.js`: the small Android-only script described above.
+- `android-app/android/`: the Android Studio project. The launcher icons in `app/src/main/res/` are made from `icon-512.png`.
+- `.github/workflows/android-debug.yml` and `.github/scripts/smoke-test.sh`: the debug build check.

@@ -12,13 +12,12 @@ Victis Life is an Android-only app from Victis. It is completely free, has no tr
 
 ## Existing network calls
 
-These features contact outside services today. Do not add to this list without the owner's explicit approval.
+None. Do not add any without the owner's explicit approval.
 
-- Barcode scanning sends the barcode number to Open Food Facts (`world.openfoodfacts.org`).
-- Exercise search sends the exercise name to wger (`wger.de`).
-- Nothing else. Backup, restore and the Excel export use tools that ship with the app (`jszip.min.js`, JSZip 3.10.1; `xlsx.full.min.js`, SheetJS 0.18.5) and work offline.
+- Backup, restore and the Excel export use tools that ship with the app (`jszip.min.js`, JSZip 3.10.1; `xlsx.full.min.js`, SheetJS 0.18.5) and work offline. The Android build takes the same versions from npm.
+- The barcode lookup (Open Food Facts) and exercise search (wger) components were never shown anywhere in the app, so they were removed on 2026-12-04. Nothing else ever contacted an outside service.
 
-Barcode lookup shows a one-time notice that it uses data. The app is built for phones that are offline most of the time, so every other feature must work with no connection.
+The app is built for phones that are offline most of the time, so every feature must work with no connection. The Android build (`android-app/`, see `BUILD.md`) has no internet permission at all.
 
 ## Removed code
 

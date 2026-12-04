@@ -6,7 +6,7 @@ There's no sign-up, no analytics and no ads. Everything you enter stays on your 
 
 BUILT TO WORK OFFLINE
 
-Almost everything works with no connection. Backups and the Excel export use tools that ship inside the app.
+Everything works with no connection. The app has no internet permission at all, and backups and the Excel export use tools that ship inside it.
 
 WHAT'S IN IT
 
@@ -16,8 +16,8 @@ WHAT'S IN IT
 • Habits and a little motivation to keep going.
 • A PIN lock, and a backup file you can copy to a computer or memory card.
 
-ONLINE FEATURES
+WHAT MAKES IT DIFFERENT
 
-Two optional features use the internet, and only when you use them: barcode lookup sends the barcode number to Open Food Facts (world.openfoodfacts.org), and exercise search sends the exercise name to wger (wger.de). Both are open, community-run services. Nothing else leaves your phone.
+Based on a search of F-Droid's public library on 12/4/2026, we found no other app that keeps your money, your training and your meals together in one place: a budget with bills you tick off as paid, debts and savings goals, next to a workout log and a food and water log. Victis Life asks for one permission, the microphone, for voice entry that's turned into text on the phone, and not even internet. It collects no data, has no account and no tracking, uses no Google services, and runs nothing in the background, so it doesn't drain your battery when it's closed.
 
 Victis Life is free and open source under the GPL-3.0 licence.

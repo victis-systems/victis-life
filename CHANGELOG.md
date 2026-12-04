@@ -1,5 +1,12 @@
 # Victis Life changes
 
+## 2026-12-04: Ready for F-Droid
+
+- **Readable code.** The app's code in `index.html` was one 840 KB line. It is now laid out as readable JavaScript (Prettier); the code itself didn't change. F-Droid builds only from readable source.
+- **No network code left.** The barcode lookup (Open Food Facts) and the exercise search (wger) were never shown on any screen, so their code is gone. Nothing on screen changes, and the app now contains no code that contacts an outside service.
+- **Android build.** `android-app/` wraps the page with Capacitor, the same way as the other Life apps: no internet permission, the microphone only for voice entry, JSZip and SheetJS from npm. `BUILD.md` says how to build it. The "Android debug build" check builds it on every pull request and opens it on an emulator.
+- **F-Droid listing.** The icon is added, and the description no longer mentions online features.
+
 ## 2026-11-24: Firebase and mailing-list code removed
 
 Pull request #1. All of the app's code sits on one compiled line in `index.html`, so git shows this change as a single changed line. This entry is the readable record of what changed.
