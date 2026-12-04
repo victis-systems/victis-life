@@ -1,0 +1,23 @@
+Victis Life is a free app for getting your footing: your money, your training and your meals, in one place, on your own phone.
+
+NO ACCOUNT. NO TRACKING. NO ADS.
+
+There's no sign-up, no analytics and no ads. Everything you enter stays on your phone. Victis can't see it.
+
+BUILT TO WORK OFFLINE
+
+Almost everything works with no connection. Backups and the Excel export use tools that ship inside the app.
+
+WHAT'S IN IT
+
+• Budget: income, bills you tick off as paid, debts, savings goals and simple graphs.
+• Workout: log your training and see your progress.
+• Meals: log what you eat and the water you drink.
+• Habits and a little motivation to keep going.
+• A PIN lock, and a backup file you can copy to a computer or memory card.
+
+ONLINE FEATURES
+
+Two optional features use the internet, and only when you use them: barcode lookup sends the barcode number to Open Food Facts (world.openfoodfacts.org), and exercise search sends the exercise name to wger (wger.de). Both are open, community-run services. Nothing else leaves your phone.
+
+Victis Life is free and open source under the GPL-3.0 licence.
