@@ -18,6 +18,6 @@ WHAT'S IN IT
 
 WHAT MAKES IT DIFFERENT
 
-Based on a search of F-Droid's public library on 12/4/2026, we found no other app that keeps your money, your training and your meals together in one place: a budget with bills you tick off as paid, debts and savings goals, next to a workout log and a food and water log. Victis Life asks for one permission, the microphone, for voice entry that's turned into text on the phone, and not even internet. It collects no data, has no account and no tracking, uses no Google services, and runs nothing in the background, so it doesn't drain your battery when it's closed.
+Based on a search of F-Droid's public library on 12/4/2026, we found no other app that keeps your money, your training and your meals together in one place: a budget with bills you tick off as paid, debts and savings goals, next to a workout log and a food and water log. Victis Life does it in an app under 6 MB that asks for one permission, the microphone, for voice entry that's turned into text on the phone, and not even internet. It collects no data, has no account and no tracking, uses no Google services, and runs nothing in the background, so it doesn't drain your battery when it's closed.
 
 Victis Life is free and open source under the GPL-3.0 licence.
