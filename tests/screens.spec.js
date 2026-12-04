@@ -1,11 +1,11 @@
 // The app opens on every main tab with no errors and asks nothing of the internet.
 const { test, expect, settle } = require('./fixtures');
-const { SEEN_BADGES, start, openDataSheet } = require('./app');
+const { SEEN_BADGES, TABS, openTab, start, openDataSheet } = require('./app');
 
 test('every main tab opens with no errors and no request leaves the phone', async ({ page, errors, blocked }) => {
   await start(page);
-  for (const tab of ['🥗 Nutrition', '💰 Budget', '💪 Workout', '🏠 Home']) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
+  for (const [tab] of TABS) {
+    await openTab(page, tab);
     await settle(page, 300);
     await expect(page.getByText('Something went wrong')).toHaveCount(0);
   }

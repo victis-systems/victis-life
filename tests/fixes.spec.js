@@ -3,10 +3,9 @@
 const fs = require('fs');
 const JSZip = require('jszip');
 const { test, expect, seedStorage, readStorage, openApp, settle } = require('./fixtures');
-const { RAW, SEEN_BADGES, noonPT, start, openSettings, openDataSheet } = require('./app');
+const { RAW, SEEN_BADGES, TABS, openTab, noonPT, start, openSettings, openDataSheet } = require('./app');
 
 const CRASH = 'Something went wrong';
-const TABS = ['🥗 Nutrition', '💰 Budget', '💪 Workout', '🏠 Home'];
 
 /** Open the app without waiting for a normal first screen, then check it did not crash. */
 async function expectAppOpens(page) {
@@ -14,8 +13,8 @@ async function expectAppOpens(page) {
   // Saved data is read just after the first paint; a crash shows up then.
   await settle(page, 800);
   await expect(page.getByText(CRASH)).toHaveCount(0);
-  for (const tab of TABS) {
-    await page.getByRole('button', { name: tab, exact: true }).click();
+  for (const [tab] of TABS) {
+    await openTab(page, tab);
     await settle(page, 300);
     await expect(page.getByText(CRASH), `the ${tab} tab crashed`).toHaveCount(0);
   }
@@ -144,7 +143,7 @@ test.describe('backup and restore keep what was typed', () => {
     expect(food.desc).toBe(FOOD);
     // The saved calories are kept, not estimated again.
     expect(Number(food.calories)).toBe(540);
-    await page.getByRole('button', { name: '🥗 Nutrition', exact: true }).click();
+    await openTab(page, 'Meals');
     expect(errors).toEqual([]);
   });
 
@@ -179,7 +178,7 @@ test('a bill paid on its due day says it was paid on time', async ({ page, error
     ft_finance_bills: [{ id: 'rent1', name: 'Rent', amount: 1200, dueDay: 1, category: 'Housing' }],
     ft_finance_log: { 'rent1_2026-12': true, 'rent1_2026-12_date': '2026-12-01' },
   });
-  await page.getByRole('button', { name: '💰 Budget', exact: true }).click();
+  await openTab(page, 'Budget');
   await page.locator('button', { hasText: /^💰\s*BILLS$/ }).click();
   await expect(page.getByText('✓ Paid on time')).toBeVisible();
   await expect(page.getByText(/days? late/)).toHaveCount(0);
