@@ -393,6 +393,30 @@ function isVictisLifeApp() {
 function victisAppLabel() {
   return isVictisLifeApp() ? "Victis Life" : "Victis System";
 }
+// The small "Created by Victis Systems" line at the bottom of Home. A plain
+// link: the phone's browser opens it (Capacitor hands any outside address to
+// the browser), so the app itself needs no internet for it.
+function victisCreatedBy() {
+  return React.createElement(
+    "div",
+    { className: "victis-created-by", style: { marginTop: 8, lineHeight: 1.5 } },
+    React.createElement(
+      "a",
+      {
+        href: "https://victis.systems",
+        target: "_blank",
+        rel: "noopener noreferrer",
+        style: {
+          color: "var(--c-muted)",
+          textDecoration: "underline",
+          display: "inline-block",
+          padding: "6px 4px",
+        },
+      },
+      "Created by Victis Systems",
+    ),
+  );
+}
 function getPronouns(profile) {
   const id = (profile?.genderIdentity || profile?.gender || "").toLowerCase();
   if (id === "female")
@@ -37172,6 +37196,7 @@ function App() {
                     " v",
                     APP_VERSION,
                   ),
+                  tab === 0 && victisCreatedBy(),
                 ),
                 isPhonePreview &&
                   React.createElement(
@@ -37583,6 +37608,7 @@ function App() {
               " v",
               APP_VERSION,
             ),
+            tab === 0 && victisCreatedBy(),
           ),
           React.createElement(
             "div",
