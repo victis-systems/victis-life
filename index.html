@@ -17026,7 +17026,7 @@ function ProfileSetup({
                       marginBottom: 14,
                     },
                   },
-                  "Your data lives on this device. If you clear the app or switch phones, it's gone unless you back it up. One tap sends your backup wherever you want \u2014 WhatsApp, email, Google Drive, anything.",
+                  "Your data lives on this device. If you clear the app or switch phones, it's gone unless you back it up. One tap sends your backup wherever you want \u2014 WhatsApp, email, cloud storage, anything.",
                 ),
                 React.createElement(
                   "div",
@@ -17089,7 +17089,7 @@ function ProfileSetup({
                       lineHeight: 1.5,
                     },
                   },
-                  "\uD83D\uDCA1 Tip: Back up once a week. Send it to yourself on WhatsApp or save to Google Drive. To restore, open this screen and tap Restore \u2014 then pick the backup file.",
+                  "\uD83D\uDCA1 Tip: Back up once a week. Send it to yourself on WhatsApp or save it to your cloud storage. To restore, open this screen and tap Restore \u2014 then pick the backup file.",
                 ),
               ),
             React.createElement(
@@ -20901,14 +20901,14 @@ function ExportModal({
             React.createElement(
               "div",
               { style: { fontSize: 11, color: "#00E5BB", fontWeight: 500, marginBottom: 3 } },
-              "To import into Google Sheets:",
+              "To open in a spreadsheet app:",
             ),
             React.createElement(
               "div",
               { style: { fontSize: 11, color: "var(--c-muted)", lineHeight: 1.6 } },
-              "1. Open Google Sheets \u2192 File \u2192 Import",
+              "1. Open your spreadsheet app \u2192 File \u2192 Import (or Open)",
               React.createElement("br", null),
-              '2. Upload the CSV file \u2192 select "Insert new sheet"',
+              '2. Pick the CSV file',
               React.createElement("br", null),
               "3. Repeat for each file if needed",
             ),
@@ -21438,21 +21438,15 @@ function WaterTracker({ profile, waterLog, setWaterLog, onGoalChange }) {
       ),
   );
 }
+// Voice entry is Whisper on the phone only: the VictisSpeech plugin (whisper.cpp) in the Android app. In a browser
+// the mic stays hidden. Never the browser's own speech recognition: Chrome's, even "on device", is Google's.
 function victisSpeechCtor() {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return null;
-  if (SR.onDevice === true) return SR;
-  if (SR.prototype && "processLocally" in SR.prototype && typeof SR.available === "function")
-    return SR;
-  return null;
+  const SR = window.VictisSpeechRecognition;
+  return SR && SR.victisWhisper === true ? SR : null;
 }
 function victisLocalSpeech(SR) {
-  if (SR.onDevice === true) return Promise.resolve(true);
   try {
-    return Promise.resolve(SR.available({ langs: ["en-US"], processLocally: true })).then(
-      (s) => s === "available",
-      () => false,
-    );
+    return Promise.resolve(SR.available()).then((ok) => !!ok, () => false);
   } catch (e) {
     return Promise.resolve(false);
   }
@@ -21467,12 +21461,11 @@ function MicButton({ onResult }) {
     victisLocalSpeech(SR).then((ok) => {
       if (!ok) {
         alert(
-          "Voice input only works when your phone can turn speech into text by itself, and it can't right now. Please type it instead.",
+          "Voice entry isn't set up on this device. Please type it instead.",
         );
         return;
       }
       const rec = new SR();
-      if (SR.onDevice !== true) rec.processLocally = true;
       recRef.current = rec;
       rec.continuous = false;
       rec.interimResults = false;
