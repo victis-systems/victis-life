@@ -1,5 +1,5 @@
-const CACHE = "victis-life-20261207_130000";
-const SHELL = ["./", "index.html", "foods.json", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "jszip.min.js", "xlsx.full.min.js", "victis-report-bug.js", "fonts/Inter-Regular.woff2", "fonts/Inter-Medium.woff2", "fonts/Inter-SemiBold.woff2", "fonts/Inter-Bold.woff2"];
+const CACHE = "victis-life-20261208_dg";
+const SHELL = ["./", "index.html", "foods.json", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "jszip.min.js", "xlsx.full.min.js", "victis-report-bug.js", "victis-delete-guard.js", "fonts/Inter-Regular.woff2", "fonts/Inter-Medium.woff2", "fonts/Inter-SemiBold.woff2", "fonts/Inter-Bold.woff2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

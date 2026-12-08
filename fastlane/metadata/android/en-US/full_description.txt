@@ -4,6 +4,8 @@ NO ACCOUNT. NO TRACKING. NO ADS.
 
 There's no sign-up, no analytics and no ads. Everything you enter stays on your phone. Victis can't see it.
 
+Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.
+
 Questions about privacy: victis.systems@gmail.com
 
 BUILT TO WORK OFFLINE

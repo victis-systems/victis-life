@@ -335,6 +335,12 @@ function(a,b,c){if(!Vd(b))throw Error(m(200));return Wd(null,a,b,!1,c)};Q.unmoun
 <!-- Report a bug: the one thing in the app that goes online, and only when the person taps Send. -->
 <script src="victis-report-bug.js"></script>
 <script>try{VictisReportBug.init({app:"Victis Life",name:"Victis Life",version:"1.0.0"});}catch(e){console.error("Report a bug failed to start:",e);}</script>
+<!-- Delete protection: an optional delete PIN and Recently deleted (30 days), on this phone only. No network. -->
+<script src="victis-delete-guard.js"></script>
+<script>
+  // Android Back closes a Delete protection sheet first.
+  window.addEventListener("victisandroidback",function(e){ try{ if(window.VictisDeleteGuard&&window.VictisDeleteGuard.back()) e.preventDefault(); }catch(x){} });
+</script>
 <script>
   // window.storage: localStorage first; photos and anything too big for localStorage go to IndexedDB
   window.victisIDB=(function(){
@@ -8922,6 +8928,190 @@ function victisSaveFailed(key) {
     }, 9000);
   } catch (e) {}
 }
+// ---- Delete protection (victis-delete-guard.js, the _kits/delete-guard kit) ----
+// Derek, 2026-12-08: "Add it to all apps". Before anything is deleted: the
+// delete PIN when one is set, then a copy in Recently deleted for 30 days, on
+// this phone only. If the copy can't be kept, nothing is deleted. The app-lock
+// PIN, master PIN and kid mode stay exactly as they were; this sits beside them.
+/** A short message at the bottom of the screen (Delete protection's own words). */
+function vdgNotice(text) {
+  try {
+    const el = document.createElement("div");
+    el.setAttribute("role", "alert");
+    el.style.cssText =
+      "position:fixed;left:12px;right:12px;bottom:84px;z-index:100000;background:#2a1215;border:1px solid #FF6B6B;color:#fff;border-radius:12px;padding:12px 14px;font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,0.5);";
+    el.textContent = text;
+    el.onclick = () => el.remove();
+    document.body.appendChild(el);
+    setTimeout(() => {
+      try {
+        el.remove();
+      } catch (e) {}
+    }, 6e3);
+  } catch (e) {}
+}
+function vdg() {
+  return window.VictisDeleteGuard || null;
+}
+/** Asks the delete PIN (when one is set), then keeps `payload` in Recently
+ *  deleted. Resolves { id } when the delete may go ahead, or null when it mustn't. */
+function guardDelete(what, kind, label, payload, action) {
+  const g = vdg();
+  if (!g) return Promise.resolve({ id: null });
+  return g.allow({ what: what, action: action }).then((ok) => {
+    if (!ok) return null;
+    if (!kind) return { id: null };
+    return vdgKeep(kind, label, payload);
+  });
+}
+/** Keeps a copy without asking the PIN (a save that pushes the oldest note out).
+ *  Returns { id }, or null after saying it couldn't be kept. */
+function vdgKeep(kind, label, payload) {
+  const g = vdg();
+  if (!g) return { id: null };
+  try {
+    return { id: g.keep({ kind: kind, label: String(label).slice(0, 200), data: payload }) };
+  } catch (err) {
+    vdgNotice(err.message);
+    return null;
+  }
+}
+/** Drops the Recently deleted copy when the delete didn't happen after all. */
+function unkeep(gd) {
+  const g = vdg();
+  if (g && gd && gd.id) {
+    try {
+      g.remove(gd.id);
+    } catch (e) {}
+  }
+}
+/** Changes a saved list and tells the screens showing it to load it again. */
+function vdgPut(key, change) {
+  return Promise.resolve(window.storage.get(key)).then((r) => {
+    let cur = null;
+    try {
+      cur = r ? JSON.parse(r.value) : null;
+    } catch (e) {}
+    const text = JSON.stringify(change(cur));
+    return Promise.resolve(window.storage.set(key, text)).then((ok) => {
+      if (!ok) return false;
+      try {
+        window.dispatchEvent(new CustomEvent("victis-restored", { detail: { key: key } }));
+      } catch (e) {}
+      return true;
+    });
+  });
+}
+/** Brings back one thing from Recently deleted: { key, item, index } (or
+ *  { key, items: [{ item, index }] }) goes back into its saved list where it was. Already there (an Undo put it back): left alone. */
+function vdgRestore(item) {
+  const d = (item && item.data) || {};
+  const each = Array.isArray(d.items) ? d.items : [{ item: d.item, index: d.index }];
+  if ("string" !== typeof d.key || !each.length || each.some((x) => !x || !x.item || "object" !== typeof x.item))
+    return false;
+  return vdgPut(d.key, (cur) => {
+    const list = Array.isArray(cur) ? cur.slice() : [];
+    each.forEach((x) => {
+      const same = JSON.stringify(x.item);
+      if (list.some((y) => JSON.stringify(y) === same)) return;
+      const at = "number" === typeof x.index && x.index >= 0 ? Math.min(x.index, list.length) : list.length;
+      list.splice(at, 0, x.item);
+    });
+    return list;
+  }).catch(() => false);
+}
+/** A day for Recently deleted's list, like "Tue, Dec 8". */
+function vdgDay(ymd) {
+  try {
+    return new Date(ymd + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  } catch (e) {
+    return String(ymd || "");
+  }
+}
+function vdgNoteLabel(n) {
+  return "Session note: " + String(n.text || "").slice(0, 80) + " (" + vdgDay(n.date) + (n.time ? ", " + n.time : "") + ")";
+}
+/** Keeps notes a save pushes past the last 20 in Recently deleted (no PIN: the
+ *  person is saving, not deleting). False when they couldn't be kept. */
+function vdgKeepPushedOut(key, removed, from) {
+  const kept = [];
+  for (let i = 0; i < removed.length; i++) {
+    const gd = vdgKeep("note", vdgNoteLabel(removed[i]), { key: key, item: removed[i], index: from + i });
+    if (!gd) {
+      kept.forEach(unkeep);
+      return false;
+    }
+    kept.push(gd);
+  }
+  return true;
+}
+if (vdg()) vdg().init({ app: "victis-life", name: "Victis Life", restore: vdgRestore });
+/** The Delete protection card in Profile → Data, next to Report a bug. */
+function VdgCard() {
+  const [, setTick] = useState(0);
+  const g = vdg();
+  if (!g) return null;
+  const s = g.status();
+  const after = () => setTick((t) => t + 1);
+  const btn = {
+    minHeight: 48,
+    padding: "0 14px",
+    background: "transparent",
+    border: "1px solid var(--c-border)",
+    borderRadius: 8,
+    color: "#7C7CFF",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
+  return React.createElement(
+    "div",
+    {
+      id: "guard-card",
+      style: {
+        marginTop: 16,
+        padding: "14px 16px",
+        background: "var(--c-bg-sec)",
+        border: "1px solid var(--c-border-soft)",
+        borderRadius: 12,
+        textAlign: "left",
+      },
+    },
+    React.createElement(
+      "div",
+      { style: { fontSize: 15, fontWeight: 600, color: "var(--c-text)", marginBottom: 4 } },
+      "Delete protection",
+    ),
+    React.createElement(
+      "div",
+      { style: { fontSize: 13, color: "var(--c-muted)", lineHeight: 1.5, marginBottom: 6 } },
+      "An optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only.",
+    ),
+    React.createElement(
+      "div",
+      { style: { fontSize: 13, color: "var(--c-muted)", marginBottom: 10 } },
+      (s.pin ? "Delete PIN is on." : "Delete PIN is off.") +
+        " " +
+        (s.kept
+          ? s.kept + (1 === s.kept ? " thing" : " things") + " in Recently deleted."
+          : "Nothing in Recently deleted."),
+    ),
+    React.createElement(
+      "div",
+      { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+      React.createElement(
+        "button",
+        { "data-act": "guard-settings", onClick: () => g.openSettings().then(after), style: btn },
+        "Delete protection",
+      ),
+      React.createElement(
+        "button",
+        { "data-act": "guard-trash", onClick: () => g.openTrash().then(after), style: btn },
+        "Recently deleted",
+      ),
+    ),
+  );
+}
 // A saved value of the wrong shape (a damaged backup, an older or newer version)
 // must not stop the app opening: a list stays a list and a record stays a record.
 // Returns undefined when the saved value can't be used, so the default is kept.
@@ -8945,6 +9135,21 @@ function useStorage(key, initial) {
         }
       } catch {}
     })();
+  }, [key]);
+  useEffect(() => {
+    // Something brought back from Recently deleted (Delete protection): load it again.
+    const onRestored = async (e) => {
+      if (!e || !e.detail || e.detail.key !== key) return;
+      try {
+        const r = await window.storage.get(key);
+        if (r) {
+          const v = victisStoredFits(initial, JSON.parse(r.value));
+          if (v !== undefined) setVal(v);
+        }
+      } catch {}
+    };
+    window.addEventListener("victis-restored", onRestored);
+    return () => window.removeEventListener("victis-restored", onRestored);
   }, [key]);
   const save = useCallback(async (v) => {
     setVal((prev) => {
@@ -11182,7 +11387,15 @@ function Measurements({ measurements, setMeasurements, weights, setWeights, prof
                       React.createElement(
                         "button",
                         {
-                          onClick: () => setWeights(weights.filter((e) => e.date !== w.date)),
+                          onClick: () =>
+                            guardDelete(
+                              "this weight entry",
+                              "weight",
+                              "Weight: " + w.v + " (" + vdgDay(w.date) + ")",
+                              { key: "ft_weights", item: w, index: weights.indexOf(w) },
+                            ).then((gd) => {
+                              if (gd) setWeights((prev) => (prev || []).filter((e) => e.date !== w.date));
+                            }),
                           style: {
                             background: "none",
                             border: "none",
@@ -13344,7 +13557,19 @@ function HabitTrackerPanel({ habits, setHabits, habitLog, setHabitLog }) {
     );
     setEditingHabitId(null);
   };
-  const deleteHabit = (habitId) => setHabits(habits.filter((h) => h.id !== habitId));
+  // Delete protection: the delete PIN (when one is set), then a copy in
+  // Recently deleted, then the habit goes. Its check-ins stay, so it comes back whole.
+  const deleteHabit = (habitId) => {
+    const gone = habits.find((h) => h.id === habitId);
+    if (!gone) return;
+    guardDelete("the habit “" + (gone.name || "this habit") + "”", "habit", "Habit: " + (gone.name || "Habit"), {
+      key: "ft_habits",
+      item: gone,
+      index: habits.indexOf(gone),
+    }).then((gd) => {
+      if (gd) setHabits((prev) => (prev || []).filter((h) => h.id !== habitId));
+    });
+  };
   const getHabitStreak = (habitId) => {
     let streak = 0;
     const d = new Date();
@@ -14361,7 +14586,23 @@ function Workouts({ workouts, setWorkouts, profile, habits, setHabits, habitLog,
           React.createElement(
             "button",
             {
-              onClick: () => setWorkouts((prev) => (prev || []).filter((w) => w.date !== todayStr)),
+              onClick: () => {
+                const all = workouts || [];
+                const gone = all.filter((w) => w.date === todayStr);
+                guardDelete(
+                  "today's " + (MOVEMENT_TYPES.find((m) => m.key === todayEntry.type)?.label || "workout").toLowerCase(),
+                  "workout",
+                  "Workout: " +
+                    (MOVEMENT_TYPES.find((m) => m.key === todayEntry.type)?.label || todayEntry.type || "Entry") +
+                    (todayEntry.duration ? ", " + todayEntry.duration + " min" : "") +
+                    " (" +
+                    vdgDay(todayStr) +
+                    ")",
+                  { key: "ft_workouts", items: gone.map((w) => ({ item: w, index: all.indexOf(w) })) },
+                ).then((gd) => {
+                  if (gd) setWorkouts((prev) => (prev || []).filter((w) => w.date !== todayStr));
+                });
+              },
               style: {
                 background: "none",
                 border: "1px solid var(--c-border)",
@@ -17213,6 +17454,7 @@ function ProfileSetup({
                 "Report a bug",
               ),
             ),
+            React.createElement(VdgCard, null),
             (appPin || masterPin) &&
               React.createElement(
                 "div",
@@ -18641,6 +18883,20 @@ function ProfileSetup({
                 "div",
                 { style: { color: "var(--c-muted)" } },
                 "The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone. Report a bug sends your words, the app version and the Android version to the Victis bug intake (bugs.victis.systems), only when you tap Send.",
+              ),
+            ),
+            React.createElement(
+              "div",
+              { style: { marginBottom: 20 } },
+              React.createElement(
+                "div",
+                { style: { fontSize: 14, fontWeight: 600, color: "#00E5BB", marginBottom: 8 } },
+                "Delete Protection",
+              ),
+              React.createElement(
+                "div",
+                { style: { color: "var(--c-muted)" } },
+                "Delete protection: an optional PIN before anything is deleted, and Recently deleted keeps what you delete for 30 days, on this phone only. Both are in Profile → Data.",
               ),
             ),
             React.createElement(
@@ -21993,7 +22249,15 @@ function Nutrition({ profile, log, setLog, waterLog, setWaterLog, setWeights }) 
             React.createElement(
               "button",
               {
-                onClick: () => setLog((prev) => (prev || []).filter((x) => x.id !== e.id)),
+                onClick: () =>
+                  guardDelete(
+                    "this food entry",
+                    "food",
+                    "Food: " + String(e.desc || "Entry").slice(0, 80) + " (" + [e.meal, vdgDay(e.date)].filter(Boolean).join(", ") + ")",
+                    { key: "ft_nutrition_log", item: e, index: (log || []).indexOf(e) },
+                  ).then((gd) => {
+                    if (gd) setLog((prev) => (prev || []).filter((x) => x.id !== e.id));
+                  }),
                 style: {
                   background: "none",
                   border: "none",
@@ -22243,16 +22507,36 @@ function WorkoutNotes({ workoutId }) {
       date: localToday(),
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
+    // The oldest note pushed out waits in Recently deleted too. If it can't be
+    // kept there, nothing is saved or removed.
+    if (!vdgKeepPushedOut(storageKey, [note, ...notes].slice(20), 20)) return;
     const updated = [note, ...notes].slice(0, 20);
     setNotes(updated);
     localStorage.setItem(storageKey, JSON.stringify(updated));
     setText("");
   };
   const del = (idx) => {
-    const updated = notes.filter((_, i) => i !== idx);
-    setNotes(updated);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
+    const gone = notes[idx];
+    if (!gone) return;
+    guardDelete("this note", "note", vdgNoteLabel(gone), { key: storageKey, item: gone, index: idx }).then((gd) => {
+      if (!gd) return;
+      const updated = notes.filter((_, i) => i !== idx);
+      setNotes(updated);
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    });
   };
+  React.useEffect(() => {
+    // A note brought back from Recently deleted (Delete protection): show it.
+    const h = (e) => {
+      if (!e || !e.detail || e.detail.key !== storageKey) return;
+      try {
+        const v = localStorage.getItem(storageKey);
+        setNotes(v ? JSON.parse(v) : []);
+      } catch (err) {}
+    };
+    window.addEventListener("victis-restored", h);
+    return () => window.removeEventListener("victis-restored", h);
+  }, [storageKey]);
   return React.createElement(
     "div",
     {
@@ -25260,7 +25544,15 @@ function FinanceHomeTab({
               React.createElement(
                 "button",
                 {
-                  onClick: () => setSavingsGoals((prev) => prev.filter((x) => x.id !== g.id)),
+                  onClick: () =>
+                    guardDelete(
+                      "the savings goal “" + (g.name || "this goal") + "”",
+                      "savings-goal",
+                      "Savings goal: " + (g.name || "Goal"),
+                      { key: "ft_finance_savings_goals", item: g, index: (savingsGoals || []).indexOf(g) },
+                    ).then((gd) => {
+                      if (gd) setSavingsGoals((prev) => prev.filter((x) => x.id !== g.id));
+                    }),
                   style: {
                     padding: "6px 8px",
                     borderRadius: 8,
@@ -25438,7 +25730,15 @@ function FinanceIncomeTab({
           React.createElement(
             "button",
             {
-              onClick: () => setIncomes((prev) => prev.filter((s) => s.id !== src.id)),
+              onClick: () =>
+                guardDelete(
+                  "the income “" + (src.label || "this income") + "”",
+                  "income",
+                  "Income: " + (src.label || "Income"),
+                  { key: "ft_finance_incomes", item: src, index: (incomes || []).indexOf(src) },
+                ).then((gd) => {
+                  if (gd) setIncomes((prev) => prev.filter((s) => s.id !== src.id));
+                }),
               style: {
                 background: "none",
                 border: "none",
@@ -26151,7 +26451,15 @@ function FinanceBillsTab({
                         React.createElement(
                           "button",
                           {
-                            onClick: () => setBills((prev) => prev.filter((b) => b.id !== bill.id)),
+                            onClick: () =>
+                              guardDelete(
+                                "the bill “" + (bill.name || "this bill") + "”",
+                                "bill",
+                                "Bill: " + (bill.name || "Bill"),
+                                { key: "ft_finance_bills", item: bill, index: (bills || []).indexOf(bill) },
+                              ).then((gd) => {
+                                if (gd) setBills((prev) => prev.filter((b) => b.id !== bill.id));
+                              }),
                             style: {
                               background: "none",
                               border: "none",
@@ -26529,7 +26837,15 @@ function FinanceBillsTab({
                   React.createElement(
                     "button",
                     {
-                      onClick: () => setDebts((prev) => prev.filter((x) => x.id !== d.id)),
+                      onClick: () =>
+                        guardDelete(
+                          "the debt “" + (d.name || "this debt") + "”",
+                          "debt",
+                          "Debt: " + (d.name || "Debt"),
+                          { key: "ft_finance_debts", item: d, index: (debts || []).indexOf(d) },
+                        ).then((gd) => {
+                          if (gd) setDebts((prev) => prev.filter((x) => x.id !== d.id));
+                        }),
                       style: {
                         background: "none",
                         border: "none",
@@ -27028,7 +27344,15 @@ function FinanceBillsTab({
               React.createElement(
                 "button",
                 {
-                  onClick: () => setSavingsGoals((prev) => prev.filter((x) => x.id !== g.id)),
+                  onClick: () =>
+                    guardDelete(
+                      "the savings goal “" + (g.name || "this goal") + "”",
+                      "savings-goal",
+                      "Savings goal: " + (g.name || "Goal"),
+                      { key: "ft_finance_savings_goals", item: g, index: (savingsGoals || []).indexOf(g) },
+                    ).then((gd) => {
+                      if (gd) setSavingsGoals((prev) => prev.filter((x) => x.id !== g.id));
+                    }),
                   style: {
                     padding: "6px 8px",
                     borderRadius: 8,
@@ -29511,7 +29835,15 @@ function FinanceFloorTab({ floorGoals, setFloorGoals, floorLog, setFloorLog }) {
           React.createElement(
             "button",
             {
-              onClick: () => setFloorGoals((prev) => prev.filter((g) => g.id !== goal.id)),
+              onClick: () =>
+                guardDelete(
+                  "this savings habit",
+                  "savings-habit",
+                  "Savings habit: " + String(goal.text || "Habit").slice(0, 80),
+                  { key: "ft_finance_floor_goals", item: goal, index: (floorGoals || []).indexOf(goal) },
+                ).then((gd) => {
+                  if (gd) setFloorGoals((prev) => prev.filter((g) => g.id !== goal.id));
+                }),
               style: {
                 background: "none",
                 border: "none",
@@ -29713,7 +30045,20 @@ function FinanceExpenseTab({ expenses, setExpenses }) {
     setLabel("");
     setNote("");
   };
-  const del = (id) => setExpenses((prev) => (prev || []).filter((e) => e.id !== id));
+  // Delete protection: the delete PIN (when one is set), then a copy in
+  // Recently deleted, then the expense goes.
+  const del = (id) => {
+    const gone = (expenses || []).find((e) => e.id === id);
+    if (!gone) return;
+    guardDelete(
+      "this expense",
+      "expense",
+      "Expense: " + (gone.label || gone.category || "Expense") + " (" + vdgDay(gone.date) + ")",
+      { key: "ft_finance_expenses", item: gone, index: (expenses || []).indexOf(gone) },
+    ).then((gd) => {
+      if (gd) setExpenses((prev) => (prev || []).filter((e) => e.id !== id));
+    });
+  };
   const filtered = (expenses || []).filter((e) => {
     if (filterCat && e.category !== filterCat) return false;
     if (filterMonth && e.month !== filterMonth) return false;
