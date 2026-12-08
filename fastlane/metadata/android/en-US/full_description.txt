@@ -4,6 +4,8 @@ NO ACCOUNT. NO TRACKING. NO ADS.
 
 There's no sign-up, no analytics and no ads. Everything you enter stays on your phone. Victis can't see it.
 
+Questions about privacy: victis.systems@gmail.com
+
 BUILT TO WORK OFFLINE
 
 Everything works with no connection, and backups and the Excel export use tools that ship inside it. The internet permission is optional and is only ever used to send a bug report you write. Nothing else in the app goes online, and your data stays on your phone.
