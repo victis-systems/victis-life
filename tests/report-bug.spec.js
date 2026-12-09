@@ -30,12 +30,12 @@ test('Report a bug sends only the words, the app and its version when online', a
   await expect(page.locator('.vrb-send')).toBeDisabled();
   await page.fill('#vrb-text', 'Tapped Save on a bill and the Budget list went blank.');
   await expect(page.locator('.vrb-what')).toContainText('Victis Life');
-  await expect(page.locator('.vrb-what')).toContainText('1.0.0');
+  await expect(page.locator('.vrb-what')).toContainText('1.0.1');
   await page.locator('.vrb-send').click();
   await expect(status(page)).toContainText('sent');
   expect(intake.posts).toHaveLength(1);
   expect(Object.keys(intake.posts[0]).sort()).toEqual(['android', 'app', 'description', 'version']);
-  expect(intake.posts[0]).toMatchObject({ app: 'Victis Life', version: '1.0.0', description: 'Tapped Save on a bill and the Budget list went blank.' });
+  expect(intake.posts[0]).toMatchObject({ app: 'Victis Life', version: '1.0.1', description: 'Tapped Save on a bill and the Budget list went blank.' });
   expect(await page.evaluate(() => VictisReportBug.pendingCount())).toBe(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('.vrb-back')).toHaveCount(0);
